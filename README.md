@@ -2,7 +2,26 @@
 
 个人 Java 实践项目。以电脑组装厂为例，从销售订单出发，计算缺料、采购入库、生产领料，最后完成交货与对账。
 
-**v0.5.0 · 本地演示版**　包含角色权限、基础资料、分批收货、销售预占、库存流水、物料需求、组装和发票核对。详见[验收用例与后续计划](docs/roadmap.md)。
+**v0.6.0 · 本地演示版**　包含账号管理、进销存、物料需求、生产组装和发票核对。详见[验收用例与后续计划](docs/roadmap.md)。
+
+## 密码与会话
+
+登录后从「修改密码」输入当前密码和新密码。新密码至少 12 个字符且不超过 72 个 UTF-8 字节。忘记员工密码时管理员可在「人员权限」重置。管理员之间不能相互重置。修改或重置后账号的密码版本递增，旧令牌在下次访问时失效。初始密码配置不会重置已有账号。
+
+## 库存和异步通知
+
+默认模式只需要 MySQL。库存预占使用带数量条件的单行更新，库存、订单和流水同事务提交。工作台的缺货统计按仓库和物料组合计数，仅包含已建立库存行且可用量为零的组合。
+
+可选的 messaging 配置将缺货统计缓存至 Redis。使用 Docker Compose 时，在项目根目录的 PowerShell 中执行以下命令。首次运行设置两个独立的本地密码，保留以便重启后复用。
+
+```powershell
+$env:ERP_REDIS_PASSWORD = (Get-Credential -UserName default -Message 'Redis 密码').GetNetworkCredential().Password
+$env:ERP_MQ_PASSWORD = (Get-Credential -UserName erp -Message 'RabbitMQ 密码').GetNetworkCredential().Password
+docker compose -f deploy/compose.yaml up -d
+$env:SPRING_PROFILES_ACTIVE = 'messaging'
+```
+
+在同一终端按下文启动后端。库存流水兼作待发消息表，每 3 秒处理至多 100 条。仅在 RabbitMQ 确认并成功路由后标记已发送。消费端重复删除缓存不会重复扣库存。失败消息重试后转入 smarterp.stock.changed.dead，缓存最长保留 30 秒。默认模式下历史流水会在首次启用消息配置时补发。库存写入始终以 MySQL 为准。
 
 ## 十分钟演示
 
@@ -46,7 +65,7 @@ $env:ERP_ADMIN_PASSWORD = (Get-Credential -UserName admin -Message '设置初始
 .\mvnw.cmd spring-boot:run
 ```
 
-Flyway 在启动时执行 V1 至 V4 迁移。打开 [健康检查](http://127.0.0.1:8082/actuator/health)，应返回 `{"status":"UP"}`。根路径提供登录页面。按 Ctrl+C 停止服务。
+Flyway 在启动时执行 V1 至 V6 迁移。打开 [健康检查](http://127.0.0.1:8082/actuator/health)，应返回 `{"status":"UP"}`。根路径提供登录页面。按 Ctrl+C 停止服务。
 
 ## 验证登录和权限
 

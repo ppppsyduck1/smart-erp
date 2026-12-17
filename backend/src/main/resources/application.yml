@@ -11,6 +11,11 @@ server:
 erp:
   admin-password: ${ERP_ADMIN_PASSWORD:}
 management:
+  health:
+    redis:
+      enabled: false
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:

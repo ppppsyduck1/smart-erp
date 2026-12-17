@@ -87,15 +87,18 @@ public class Inventory {
     }
 
     public void order(String doc, String kind, String wh, String sku, String partner, long qty, BigDecimal price, String actor) {
-        lockWarehouse(wh);
-        ensureStock(wh, sku);
+        if ("SALE".equals(kind)) {
+            // Reserve before inserting the order so concurrent sales don't upgrade FK read locks.
+            db.update("INSERT INTO erp_event(ref,doc,action_type,amount,actor) VALUES (?,?,'RESERVE',?,?)",
+                    code(doc),doc,qty,actor);
+            move(doc,code(wh),code(sku),0,qty);
+        } else {
+            lockWarehouse(wh);
+            ensureStock(wh, sku);
+        }
         require(!db.queryForList("SELECT code FROM erp_partner WHERE code=?",code(partner)).isEmpty(),"往来单位不存在");
         db.update("INSERT INTO erp_orders(doc,kind,wh,sku,partner,qty,price,state) VALUES (?,?,?,?,?,?,?,?)",
                 code(doc),kind,wh,sku,partner,qty,price,"OPEN");
-        if ("SALE".equals(kind)) {
-            require(event(doc,doc,"RESERVE",qty,actor),"单号与历史流水冲突");
-            move(doc,wh,sku,0,qty);
-        }
     }
 
     public void execute(String doc, String ref, long amount, String actor) {

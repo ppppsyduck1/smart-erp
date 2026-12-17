@@ -1,0 +1,18 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    environment:
+      ERP_REDIS_PASSWORD: ${ERP_REDIS_PASSWORD:?required}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$ERP_REDIS_PASSWORD\""]
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: erp-rabbit
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${ERP_MQ_USER:-erp}
+      RABBITMQ_DEFAULT_PASS: ${ERP_MQ_PASSWORD:?required}
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+volumes:
+  rabbit-data:

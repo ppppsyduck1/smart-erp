@@ -135,7 +135,10 @@ async function show(key){
       build:()=>report('stock'),users:()=>api('users'),plan:()=>[]})[key]();
     if(id!==generation)return;
     if(key==='home'){
+      const depleted=await read('depleted');
+      if(id!==generation)return;
       const stats=el('div',body,null,'stats');
+      el('b',el('article',stats,'可用量为零的库存行'),depleted);
       for(const [title,n] of [['仓库',warehouses.length],['物料',skus.length],['往来单位',partners.length],['待执行订单',rows.filter(r=>['OPEN','PARTIAL'].includes(r.state)).length]]){
         el('b',el('article',stats,title),n);
       }

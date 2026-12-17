@@ -68,6 +68,33 @@ class InventoryTests {
     }
 
     @Test
+    void onlyOneHundredOutOfTwoHundredSalesCanReserve() throws Exception {
+        setup("HOT");
+        erp.execute("HOT","HOTIN",100,"1");
+        var pool = Executors.newFixedThreadPool(16);
+        try {
+            var jobs = new java.util.ArrayList<Future<Integer>>();
+            for (int i=0;i<200;i++) {
+                String doc = "HOTSALE"+i;
+                jobs.add(pool.submit(()->{
+                    try {
+                        erp.order(doc,"SALE","HOT","HOT","HOT",1,BigDecimal.ONE,"1");
+                        return 1;
+                    } catch(ResponseStatusException e) {
+                        assertEquals(409,e.getStatusCode().value());
+                        return 0;
+                    }
+                }));
+            }
+            int sold = 0;
+            for (var job: jobs) sold += job.get(20,TimeUnit.SECONDS);
+            assertEquals(100,sold);
+            assertEquals(100L,db.queryForObject("SELECT reserved FROM erp_stock WHERE wh='HOT'",Long.class));
+            assertEquals(100,db.queryForObject("SELECT COUNT(*) FROM erp_event WHERE ref LIKE 'HOTSALE%'",Integer.class));
+        } finally {pool.shutdownNow();}
+    }
+
+    @Test
     void raceToReceive() throws Exception {
         setup("RACE");
         erp.execute("RACE","FIRST",60,"1");

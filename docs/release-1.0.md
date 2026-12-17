@@ -4,7 +4,7 @@
 
 ## 部署
 
-- 本机部署见 [README](../README.md)。在 backend 目录执行 `.\mvnw.cmd clean verify`，配置数据库和初始管理员环境变量后执行 `java -jar target/smart-erp-1.0.0.jar`。
+- 本机部署见 [使用指南](guide.md)。在 backend 目录执行 `.\mvnw.cmd clean verify`，配置数据库和初始管理员环境变量后执行 `java -jar target/smart-erp-1.0.0.jar`。
 - Docker 部署需要 Docker Compose V2。先在项目根目录设置 ERP_DB_PASSWORD 和 ERP_ADMIN_PASSWORD 两个不同的随机密码，管理员密码至少 12 个字符。执行 `docker compose -f deploy/app.yaml up -d --build`。数据库使用独立命名卷。已启动本机实例时不要重复占用 8082。停止使用 `docker compose -f deploy/app.yaml down`。当前机器未运行 Docker 验证。
 - Redis、RabbitMQ 使用可选 messaging 配置，默认关闭。中间件确认和重试仅验证了模拟行为。生产使用前仍须完成真实服务联调、故障演练及访问控制评估。
 - 升级旧库前先备份。V7 将存量单据标记为历史已批准，V8 增加工单及计划参数，V9 新增收付款记录和余额视图。回退时应在独立库恢复升级前备份、核对升级后新增数据，再切换旧应用连接。不要直接删除迁移历史。

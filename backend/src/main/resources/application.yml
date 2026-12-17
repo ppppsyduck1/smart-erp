@@ -9,6 +9,7 @@ server:
   address: 127.0.0.1
   port: ${ERP_PORT:8082}
 erp:
+  # 仅在首次创建 admin 时读取，后续改密通过工作台完成。
   admin-password: ${ERP_ADMIN_PASSWORD:}
 management:
   health:

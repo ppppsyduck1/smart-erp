@@ -13,13 +13,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:erp;MODE=MySQL",
-        "spring.datasource.username=sa",
-        "spring.datasource.password="
-})
+@SpringBootTest
+@org.springframework.test.context.ActiveProfiles("test")
 @AutoConfigureMockMvc
 class SmartErpApplicationTests {
+    @Test
+    void calculationReturnsJsonAndRejectsZero(@Autowired MockMvc mvc) throws Exception {
+        mvc.perform(get("/purchase/calculate").param("productName","鼠标")
+                        .param("price","50000").param("quantity","50000"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalAmount").value(2500000000L));
+        mvc.perform(get("/purchase/calculate").param("productName","鼠标")
+                        .param("price","0").param("quantity","1"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(400));
+    }
+
     @Test
     void healthReportsUp(@Autowired MockMvc mvc) throws Exception {
         mvc.perform(get("/actuator/health"))

@@ -1,4 +1,5 @@
 // Run only on an isolated test instance with a disposable database.
+// Run acceptance.ps1 with -Browser to seed the products and orders used below.
 const { chromium } = require(process.env.ERP_PLAYWRIGHT || 'playwright-core');
 const assert = require('node:assert/strict');
 async function run() {

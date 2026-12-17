@@ -1,4 +1,4 @@
-'use strict';
+import {grid} from './grid.js';
 const $ = s => document.querySelector(s);
 const body = $('#body');
 let token, admin, page, timer, generation=0, lists={};
@@ -67,20 +67,17 @@ function card(title,note){
 function table(title,rows,actions){
   const c=card(title+' · '+rows.length);
   if(!rows.length) return el('p',c,'暂无记录');
-  const t=el('table',c), head=el('tr',t);
-  const keys=Object.keys(rows[0]);
-  keys.forEach(k=>el('th',head,k==='amount'&&page==='history'?'数量':labels[k]||k));
-  if(actions) el('th',head,'操作');
-  for(const row of rows){
-    const tr=el('tr',t);
-    for(const k of keys){
-      const v=row[k];
-      const value=k==='enabled'?(Number(v)?'是':'否'):k==='result'&&v==='PENDING'?'未开票':
-        ['kind','state','action_type','action','result','roleCode'].includes(k)?words[v]||v:v;
-      el('td',tr,k==='created_at'?new Date(v).toLocaleString():value??'—');
+  const columns=Object.keys(rows[0]).map(key=>({
+    key,title:key==='amount'&&page==='history'?'数量':labels[key]||key,
+    get(row){
+      const v=row[key];
+      if(key==='enabled')return Number(v)?'是':'否';
+      if(key==='result'&&v==='PENDING')return '未开票';
+      if(key==='created_at')return new Date(v).toLocaleString();
+      return ['kind','state','action_type','action','result','roleCode'].includes(key)?words[v]||v:v;
     }
-    if(actions) actions(row,el('td',tr));
-  }
+  }));
+  grid({parent:c,title,rows,columns,actions,el,button});
 }
 function form(title,fields,action,note){
   const f=el('form',card(title,note));
@@ -281,9 +278,10 @@ $('#login').onsubmit=async e=>{
     $('#user').textContent=me.user.username+' · '+words[me.user.roleCode];
     $('#gate').hidden=true;$('#app').hidden=false;
     const nav=$('nav');nav.replaceChildren();
-    for(const [k,v] of Object.entries(pages)){
+    for(const k of ['home','warehouses','skus','partners','orders','stock','history','bom','plan','jobs','build','finance','cash','summary','users','password']){
+      const v=pages[k];
       if(!admin&&['finance','build','users','jobs','cash','summary'].includes(k))continue;
-      const section={warehouses:'基础资料',orders:'进销存',bom:'生产计划',finance:'管理'}[k];
+      const section={warehouses:'基础资料',orders:'进销存',bom:'生产计划',finance:'业财核对',users:'系统'}[k];
       if(section)el('small',nav,section);
       button(nav,v,()=>show(k));
     }

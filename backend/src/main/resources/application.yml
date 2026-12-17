@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: smart-erp
+  datasource:
+    url: ${ERP_DB_URL:jdbc:mysql://127.0.0.1:3306/smart_erp}
+    username: ${ERP_DB_USER:smart_erp}
+    password: ${ERP_DB_PASSWORD}
+server:
+  address: 127.0.0.1
+  port: ${ERP_PORT:8082}
+erp:
+  admin-password: ${ERP_ADMIN_PASSWORD:}
+management:
+  health:
+    redis:
+      enabled: false
+    rabbit:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -1,0 +1,27 @@
+spring:
+  rabbitmq:
+    host: ${ERP_MQ_HOST:127.0.0.1}
+    username: ${ERP_MQ_USER:erp}
+    password: ${ERP_MQ_PASSWORD}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 4
+  data:
+    redis:
+      host: ${ERP_REDIS_HOST:127.0.0.1}
+      password: ${ERP_REDIS_PASSWORD}
+      connect-timeout: 500ms
+      timeout: 500ms
+management:
+  health:
+    redis:
+      enabled: true
+    rabbit:
+      enabled: true

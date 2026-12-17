@@ -1,3 +1,4 @@
+# 跨平台源码统一使用 LF，Windows 批处理文件使用 CRLF。
 * text=auto eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf

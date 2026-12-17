@@ -38,6 +38,7 @@ public class Inventory {
     }
 
     public List<Map<String,Object>> catalog(String type) {
+        if ("partners".equals(type)) return db.queryForList("SELECT * FROM erp_partner ORDER BY code");
         return db.queryForList("SELECT code,name FROM " + table(type) + " ORDER BY code");
     }
 
@@ -105,12 +106,13 @@ public class Inventory {
         var rows = db.queryForList("SELECT * FROM erp_orders WHERE doc=? FOR UPDATE",code(doc));
         require(!rows.isEmpty(),"订单不存在");
         var row = rows.get(0);
+        require(!List.of("PENDING","REJECTED").contains(row.get("state")), "采购单尚未批准");
         boolean sale = "SALE".equals(row.get("kind"));
         boolean cancel = amount == 0;
         String action = cancel ? "CANCEL" : sale ? "SHIP" : "RECEIVE";
         if (!event(ref,doc,action,amount,actor)) return;
         long remaining = ((Number) row.get("qty")).longValue() - ((Number) row.get("done")).longValue();
-        require(remaining > 0 && !"CANCELLED".equals(row.get("state")), "订单已结束");
+        require(remaining > 0 && List.of("OPEN","PARTIAL").contains(row.get("state")), "单据未通过审批或已结束");
         require(amount <= remaining, "超出剩余数量 " + remaining);
         if (sale || !cancel)
             move(ref,(String)row.get("wh"),(String)row.get("sku"),sale ? -amount : amount,sale ? (cancel ? -remaining : -amount) : 0);

@@ -17,7 +17,26 @@ import java.util.Map;
 public class InventoryApi {
     private final Inventory inventory;
 
-    public InventoryApi(Inventory inventory) { this.inventory = inventory; }
+    private final Orders orders;
+    public InventoryApi(Inventory inventory, Orders orders) { this.inventory = inventory; this.orders = orders; }
+
+    @PutMapping("/partners/{code}")
+    public Result<Void> supplier(@PathVariable String code,@Valid @RequestBody Orders.Supplier data) {
+        orders.supplier(code,data);
+        return Result.ok(null);
+    }
+
+    @PostMapping("/batches")
+    public Result<Void> submit(@Valid @RequestBody Orders.Batch batch,Principal actor) {
+        orders.submit(batch,actor.getName());
+        return Result.ok(null);
+    }
+
+    @PostMapping("/batches/{batch}/{decision:approve|reject}")
+    public Result<Void> review(@PathVariable String batch,@PathVariable String decision,Principal actor) {
+        orders.review(batch,"approve".equals(decision),actor.getName());
+        return Result.ok(null);
+    }
 
     public record Item(@NotBlank String code, @NotBlank @Size(max=100) String name) {}
     public record Order(String doc, @NotNull @Pattern(regexp="SALE|BUY") String kind,
@@ -51,7 +70,8 @@ public class InventoryApi {
 
     @PostMapping("/orders")
     public Result<Void> order(@Valid @RequestBody Order o, Principal actor) {
-        inventory.order(o.doc,o.kind,o.wh,o.sku,o.partner,o.qty,o.price,actor.getName());
+        orders.submit(new Orders.Batch(o.doc,o.kind,o.wh,o.partner,
+                List.of(new Orders.Line(o.sku,o.qty,o.price))), actor.getName());
         return Result.ok(null);
     }
 

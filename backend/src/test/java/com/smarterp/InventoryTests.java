@@ -18,6 +18,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class InventoryTests {
     @Autowired Inventory erp;
     @Autowired JdbcTemplate db;
+    @Autowired com.smarterp.erp.Orders orders;
+
+    @Test
+    void batchIsAtomic() {
+        setup("MULTI");
+        erp.save("skus","OTHER","Other",false);
+        var lines=java.util.List.of(new com.smarterp.erp.Orders.Line("MULTI",5,BigDecimal.ONE),
+                new com.smarterp.erp.Orders.Line("OTHER",2,BigDecimal.TEN));
+        orders.submit(new com.smarterp.erp.Orders.Batch("P7","BUY","MULTI","MULTI",lines),"1");
+        orders.review("P7",true,"1");
+        assertThrows(ResponseStatusException.class,()->orders.review("P7",false,"1"));
+        erp.execute("P7-1","IN7",5,"1");
+        assertThrows(ResponseStatusException.class,()->orders.submit(
+                new com.smarterp.erp.Orders.Batch("S7","SALE","MULTI","MULTI",lines),"1"));
+        assertEquals(0L,db.queryForObject("SELECT SUM(reserved) FROM erp_stock WHERE wh='MULTI'",Long.class));
+    }
     @Autowired com.smarterp.erp.Planning planning;
 
     @Test

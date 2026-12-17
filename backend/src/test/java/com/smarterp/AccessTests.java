@@ -45,6 +45,9 @@ class AccessTests {
                 {"doc":"D01","kind":"BUY","wh":"INVTEST","partner":"INVTEST","sku":"INVTEST","qty":"100","price":"100.00"}
                 """)).andExpect(status().isOk());
         mvc.perform(post("/api/erp/orders/D01/post").header("Authorization",auth).contentType("application/json")
+                .content("{\"ref\":\"I01\",\"qty\":\"95\"}")).andExpect(status().isConflict());
+        mvc.perform(post("/api/erp/batches/D01/approve").header("Authorization",auth)).andExpect(status().isOk());
+        mvc.perform(post("/api/erp/orders/D01/post").header("Authorization",auth).contentType("application/json")
                 .content("{\"ref\":\"I01\",\"qty\":\"95\"}")).andExpect(status().isOk());
         mvc.perform(post("/api/erp/invoices").header("Authorization",auth).contentType("application/json")
                 .content("{\"invoice\":\"B01\",\"doc\":\"D01\",\"billed\":100,\"price\":100}"))

@@ -14,6 +14,8 @@ const labels = {current:'当前密码',next:'新密码',repeat:'确认新密码'
 const words = {SALE:'销售',BUY:'采购',OPEN:'待执行',PARTIAL:'部分完成',DONE:'已完成',CANCELLED:'已取消',
   RECEIVE:'收货',CANCEL:'取消',SHIP:'发货',RESERVE:'预占',BUILD:'组装',MAKE:'生产',OK:'充足',PENDING:'未开票',
   MATCH:'一致',MISMATCH:'有差异',ADMIN:'管理员',STAFF:'员工'};
+Object.assign(labels,{batch:'主单号',contact:'联系人',lead_days:'采购周期（天）',leadDays:'采购周期（天）',enabled:'启用'});
+Object.assign(words,{REJECTED:'已驳回',PENDING:'待审核'});
 function el(tag,parent,text,cls){
   const node=document.createElement(tag);
   if(text!=null) node.textContent=text;
@@ -67,7 +69,8 @@ function table(title,rows,actions){
     const tr=el('tr',t);
     for(const k of keys){
       const v=row[k];
-      const value=['kind','state','action_type','action','result','roleCode'].includes(k)?words[v]||v:v;
+      const value=k==='enabled'?(Number(v)?'是':'否'):k==='result'&&v==='PENDING'?'未开票':
+        ['kind','state','action_type','action','result','roleCode'].includes(k)?words[v]||v:v;
       el('td',tr,k==='created_at'?new Date(v).toLocaleString():value??'—');
     }
     if(actions) actions(row,el('td',tr));
@@ -125,6 +128,16 @@ async function show(key){
       const path='erp/catalog/'+key;
       if(admin) form('新增'+pages[key],{code:'code',name:'text'},d=>save(path,d));
       table(pages[key],lists[key],admin?(r,td)=>{
+        if(key==='partners')button(td,'供应设置',()=>{
+          body.replaceChildren();
+          const f=form('保存设置',{contact:'text',leadDays:'zero',enabled:['启用','停用']},
+            d=>save('erp/partners/'+r.code,{...d,enabled:d.enabled==='启用'},'PUT'),r.name+' · 停用后不能新建订单');
+          f.elements.contact.required=false;
+          f.elements.contact.value=r.contact;
+          f.elements.leadDays.value=r.lead_days;
+          f.elements.enabled.value=Number(r.enabled)?'启用':'停用';
+          button(body,'返回',()=>show(key));
+        });
         button(td,'改名',()=>{const name=prompt('新名称',r.name);if(name)return save(path,{code:r.code,name},'PUT')});
         button(td,'删除',()=>confirm('确认删除 '+r.code+'？')&&save(path+'/'+r.code,undefined,'DELETE'));
       }:null);
@@ -145,8 +158,32 @@ async function show(key){
       if(!rows.length) card('从第一笔采购开始','先建仓库、物料和往来单位，再创建采购单。收货后即可查看库存和流水。');
       table('待执行订单',rows.filter(r=>['OPEN','PARTIAL'].includes(r.state)));
     } else if(key==='orders'){
-      if(admin) form('新建订单',{doc:'code',kind:['BUY','SALE'],wh:warehouses,sku:skus,partner:partners,qty:'qty',price:'money'},d=>save('erp/orders',d),'每张订单对应一种物料。采购收货增加库存，销售下单立即预占。');
+      if(admin){
+        const fields={doc:'code',kind:['BUY','SALE'],wh:warehouses,partner:partners.filter(p=>Number(p.enabled)),sku:skus,qty:'qty',price:'money'};
+        const f=form('提交订单',fields,d=>{
+          const lines=Array.from(f.querySelectorAll('[name=sku]'),(s,i)=>({
+            sku:s.value,qty:f.querySelectorAll('[name=qty]')[i].value,price:f.querySelectorAll('[name=price]')[i].value
+          }));
+          return save('erp/batches',{doc:d.doc,kind:d.kind,wh:d.wh,partner:d.partner,lines});
+        },'采购单整单审核后按行收货。销售单提交时预占全部明细，缺货则整单回滚。');
+        const more=button(f.parentNode,'＋ 添加物料',()=>{
+          for(const name of ['sku','qty','price']){
+            const copy=f.querySelector('[name='+name+']').parentNode.cloneNode(true);
+            if(name!=='sku')copy.querySelector('input').value='';
+            f.insertBefore(copy,f.lastChild);
+          }
+        });
+        button(f.parentNode,'移除末行',()=>{
+          if(f.querySelectorAll('[name=sku]').length>1)
+            for(let i=0;i<3;i++)f.lastChild.previousSibling.remove();
+        });
+      }
       table('订单',rows,admin?(r,td)=>{
+        if(r.state==='PENDING'){
+          for(const [decision,title] of [['approve','通过'],['reject','驳回']])
+            button(td,title+'整单',()=>confirm(title+'采购单 '+r.batch+' 的全部明细？')&&save('erp/batches/'+r.batch+'/'+decision));
+          return;
+        }
         if(!['OPEN','PARTIAL'].includes(r.state))return;
         const path='erp/orders/'+r.doc;
         button(td,r.kind==='BUY'?'收货':'发货',()=>{

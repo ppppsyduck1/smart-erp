@@ -38,6 +38,7 @@ public class Inventory {
     }
 
     public List<Map<String,Object>> catalog(String type) {
+        if ("skus".equals(type)) return db.queryForList("SELECT * FROM erp_sku ORDER BY code");
         if ("partners".equals(type)) return db.queryForList("SELECT * FROM erp_partner ORDER BY code");
         return db.queryForList("SELECT code,name FROM " + table(type) + " ORDER BY code");
     }

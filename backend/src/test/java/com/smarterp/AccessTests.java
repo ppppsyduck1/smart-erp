@@ -84,6 +84,37 @@ class AccessTests {
     }
 
     @Test
+    @Transactional
+    void productionSnapshotAndPartialCompletion() throws Exception {
+        String auth=login("admin");
+        for(String[] row:new String[][]{{"warehouses","FAC"},{"partners","SUP"},{"skus","RAW"},{"skus","BOX8"}})
+            postData(auth,"catalog/"+row[0],"{\"code\":\""+row[1]+"\",\"name\":\"x\"}");
+        postData(auth,"orders","""
+                {"doc":"BUY8","wh":"FAC","partner":"SUP","kind":"BUY","sku":"RAW","qty":10,"price":1}
+                """);
+        postData(auth,"batches/BUY8/approve","{}");
+        postData(auth,"orders/BUY8/post","{\"ref\":\"R8\",\"qty\":10}");
+        for(int units:new int[]{2,9}){
+            mvc.perform(put("/api/erp/bom").header("Authorization",auth).contentType("application/json")
+                    .content("{\"parent\":\"BOX8\",\"child\":\"RAW\",\"units\":"+units+"}")).andExpect(status().isOk());
+            if(units==2)postData(auth,"jobs","{\"job\":\"W8\",\"wh\":\"FAC\",\"sku\":\"BOX8\",\"qty\":5}");
+        }
+        postData(auth,"jobs/W8/start","{\"ref\":\"A8\",\"qty\":0}");
+        postData(auth,"jobs/W8/finish","{\"ref\":\"F8\",\"qty\":3}");
+        postData(auth,"jobs/W8/finish","{\"ref\":\"F8\",\"qty\":3}");
+        postData(auth,"jobs/W8/cancel","{\"ref\":\"C8\",\"qty\":0}");
+        mvc.perform(get("/api/erp/plan?wh=FAC&sku=RAW&qty=4").header("Authorization",auth))
+                .andExpect(jsonPath("$.data[0].available").value(4));
+        mvc.perform(get("/api/erp/plan?wh=FAC&sku=BOX8&qty=3").header("Authorization",auth))
+                .andExpect(jsonPath("$.data[0].available").value(3));
+    }
+
+    private void postData(String auth,String path,String data) throws Exception {
+        mvc.perform(post("/api/erp/"+path).header("Authorization",auth).contentType("application/json")
+                .content(data)).andExpect(status().isOk());
+    }
+
+    @Test
     void rejectsInvalidRequests() throws Exception {
         mvc.perform(get("/api/users")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value(401));
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer invalid")).andExpect(status().isUnauthorized());

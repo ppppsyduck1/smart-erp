@@ -10,7 +10,7 @@
     </parent>
     <groupId>com.smarterp</groupId>
     <artifactId>smart-erp</artifactId>
-    <version>0.7.0</version>
+    <version>0.8.0</version>
     <properties>
         <java.version>17</java.version>
     </properties>

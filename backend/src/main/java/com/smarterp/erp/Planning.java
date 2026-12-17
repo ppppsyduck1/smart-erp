@@ -18,7 +18,7 @@ public class Planning {
         this.stock = stock;
     }
 
-    public record Need(String sku, long gross, long available, long incoming, long net, String action) {}
+    public record Need(String sku,long gross,long available,long incoming,long safety,long net,long suggested,String action) {}
 
     private Map<String,Map<String,Long>> graph() {
         Map<String,Map<String,Long>> edges = new TreeMap<>();
@@ -68,16 +68,25 @@ public class Planning {
         },wh);
         db.query("SELECT sku,SUM(qty-done) FROM erp_orders WHERE kind='BUY' AND state IN ('OPEN','PARTIAL') AND wh=? GROUP BY sku",
                 rs -> { incoming.put(rs.getString(1),rs.getLong(2)); },wh);
+        db.query("SELECT sku,SUM(qty-done) FROM erp_job WHERE state='RUNNING' AND wh=? GROUP BY sku",
+                rs -> { incoming.merge(rs.getString(1),rs.getLong(2),Math::addExact); },wh);
+        Map<String,Long> safety=new HashMap<>(),lot=new HashMap<>();
+        db.query("SELECT code,safety_qty,lot_size FROM erp_sku",rs->{
+            safety.put(rs.getString(1),rs.getLong(2));
+            lot.put(rs.getString(1),rs.getLong(3));
+        });
         demand.put(sku,quantity);
         List<Need> result = new ArrayList<>();
         for (String key : sort(edges)) {
             if (!demand.containsKey(key)) continue;
             long gross = demand.get(key), available = balance.getOrDefault(key,0L), transit = incoming.getOrDefault(key,0L);
-            long net = Math.max(0, Math.max(0,gross-available)-transit);
+            long minimum=safety.get(key),multiple=lot.get(key);
+            long net = Math.max(0, Math.max(0,Math.addExact(gross,minimum)-available)-transit);
+            long suggested=net==0?0:Math.multiplyExact((net-1)/multiple+1,multiple);
             var children = edges.getOrDefault(key,Map.of());
-            result.add(new Need(key,gross,available,transit,net,net == 0 ? "OK" : children.isEmpty() ? "BUY" : "MAKE"));
+            result.add(new Need(key,gross,available,transit,minimum,net,suggested,net == 0 ? "OK" : children.isEmpty() ? "BUY" : "MAKE"));
             if (net > 0) children.forEach((child,n) ->
-                    demand.merge(child,Math.multiplyExact(net,n),Math::addExact));
+                    demand.merge(child,Math.multiplyExact(suggested,n),Math::addExact));
         }
         return result;
     }

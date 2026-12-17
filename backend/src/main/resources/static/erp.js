@@ -4,6 +4,7 @@ const body = $('#body');
 let token, admin, page, timer, generation=0, lists={};
 const pages = {home:'业务概览', warehouses:'仓库',skus:'商品与物料',partners:'往来单位',
   orders:'采购与销售', stock:'库存余额',history:'库存流水',bom:'物料清单',plan:'物料需求',build:'生产组装',finance:'发票核对',users:'人员权限'};
+pages.jobs='生产工单';
 pages.password='修改密码';
 const labels = {current:'当前密码',next:'新密码',repeat:'确认新密码',code:'编码',name:'名称',doc:'订单号',ref:'流水号',wh:'仓库',sku:'物料',partner:'往来单位',kind:'类型',
   qty:'数量',price:'单价',done:'已收发',state:'状态',reserved:'预占',available:'可用',settled_value:'已收发金额',
@@ -16,6 +17,8 @@ const words = {SALE:'销售',BUY:'采购',OPEN:'待执行',PARTIAL:'部分完成
   MATCH:'一致',MISMATCH:'有差异',ADMIN:'管理员',STAFF:'员工'};
 Object.assign(labels,{batch:'主单号',contact:'联系人',lead_days:'采购周期（天）',leadDays:'采购周期（天）',enabled:'启用'});
 Object.assign(words,{REJECTED:'已驳回',PENDING:'待审核'});
+Object.assign(labels,{job:'工单号',remaining_need:'剩余用量',shortage:'缺料',safety:'安全库存',lot:'批量倍数',safety_qty:'安全库存',lot_size:'批量倍数',suggested:'建议数量',incoming:'在途及在制'});
+Object.assign(words,{PLANNED:'待开工',RUNNING:'生产中',WO_start:'开工预占',WO_finish:'完工',WO_cancel:'取消工单'});
 function el(tag,parent,text,cls){
   const node=document.createElement(tag);
   if(text!=null) node.textContent=text;
@@ -128,6 +131,12 @@ async function show(key){
       const path='erp/catalog/'+key;
       if(admin) form('新增'+pages[key],{code:'code',name:'text'},d=>save(path,d));
       table(pages[key],lists[key],admin?(r,td)=>{
+        if(key==='skus')button(td,'计划参数',()=>{
+          body.replaceChildren();
+          const f=form('保存参数',{safety:'zero',lot:'qty'},d=>save('erp/policy/'+r.code,d,'PUT'),r.name);
+          f.elements.safety.value=r.safety_qty;f.elements.lot.value=r.lot_size;
+          button(body,'返回',()=>show(key));
+        });
         if(key==='partners')button(td,'供应设置',()=>{
           body.replaceChildren();
           const f=form('保存设置',{contact:'text',leadDays:'zero',enabled:['启用','停用']},
@@ -145,7 +154,7 @@ async function show(key){
     }
     const rows=await ({home:()=>report('orders'),orders:()=>report('orders'),stock:()=>report('stock'),
       history:()=>report('history'),bom:()=>read('bom'),finance:()=>read('reconciliation'),
-      build:()=>report('stock'),users:()=>api('users'),plan:()=>[]})[key]();
+      build:()=>report('stock'),users:()=>api('users'),plan:()=>[],jobs:()=>read('jobs')})[key]();
     if(id!==generation)return;
     if(key==='home'){
       const depleted=await read('depleted');
@@ -205,7 +214,22 @@ async function show(key){
         if(id!==generation)return;
         while(body.children.length>1)body.lastChild.remove();
         table('需求明细',needs);
-      },'按仓库抵扣可用库存与全部未到货采购量。仅作计划，不会下单。');
+      },'抵扣可用库存、在途采购和在制产量，补足安全库存后按批量倍数向上取整。仅作计划。');
+    } else if(key==='jobs'){
+      form('创建工单',{job:'code',wh:warehouses,sku:skus,qty:'qty'},d=>save('erp/jobs',d),'创建时冻结用料表，开工预占，完工时同步扣料和入库。');
+      table('生产工单',rows,(r,td)=>{
+        if(!['PLANNED','RUNNING'].includes(r.state))return;
+        const run=action=>{
+          const qty=action==='finish'?prompt('本次完工数量',r.qty-r.done):'0';
+          if(!qty)return;
+          const ref=prompt('请输入本次操作的唯一流水号');
+          if(ref)return save('erp/jobs/'+r.job+'/'+action,{qty,ref});
+        };
+        button(td,r.state==='PLANNED'?'开工':'完工',()=>run(r.state==='PLANNED'?'start':'finish'));
+        button(td,'取消余量',()=>run('cancel'));
+      });
+      const shortages=await read('shortages');
+      if(id===generation)table('逐单用料与缺料',shortages);
     } else if(key==='build'){
       form('领料并完工',{ref:'code',wh:warehouses,sku:skus,qty:'qty'},d=>save('erp/build',d),'按一层物料清单领料。多层产品请先完成半成品组装。');
       table('现有库存',rows);
@@ -241,7 +265,7 @@ $('#login').onsubmit=async e=>{
     $('#gate').hidden=true;$('#app').hidden=false;
     const nav=$('nav');nav.replaceChildren();
     for(const [k,v] of Object.entries(pages)){
-      if(!admin&&['finance','build','users'].includes(k))continue;
+      if(!admin&&['finance','build','users','jobs'].includes(k))continue;
       const section={warehouses:'基础资料',orders:'进销存',bom:'生产计划',finance:'管理'}[k];
       if(section)el('small',nav,section);
       button(nav,v,()=>show(k));

@@ -16,7 +16,7 @@ public class HelloController {
 
     @GetMapping("/version")
     public Result<String> version() {
-        return Result.ok("SmartERP V0.7.0");
+        return Result.ok("SmartERP V0.8.0");
     }
 
     @GetMapping("/author")

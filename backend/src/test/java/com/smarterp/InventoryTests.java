@@ -1,0 +1,64 @@
+package com.smarterp;
+
+import com.smarterp.erp.Inventory;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.util.concurrent.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+class InventoryTests {
+    @Autowired Inventory erp;
+    @Autowired JdbcTemplate db;
+
+    void setup(String key) {
+        erp.save("warehouses",key,key,false);
+        erp.save("skus",key,key,false);
+        erp.save("partners",key,key,false);
+        erp.order(key,"BUY",key,key,key,100,BigDecimal.TEN,"1");
+    }
+
+    @Test
+    void partialDeliveryAndCancellation() {
+        setup("PO1");
+        erp.execute("PO1","IN1",60,"1");
+        erp.execute("PO1","IN1",60,"1");
+        assertThrows(ResponseStatusException.class,()->erp.execute("PO1","IN1",70,"1"));
+        assertThrows(ResponseStatusException.class,()->erp.execute("PO1","IN2",41,"1"));
+        erp.execute("PO1","IN3",40,"1");
+        assertEquals(2,db.queryForObject("select count(*) from erp_movement where wh='PO1'",Integer.class));
+        erp.order("S1","SALE","PO1","PO1","PO1",90,BigDecimal.TEN,"1");
+        assertThrows(ResponseStatusException.class,()->erp.order("S2","SALE","PO1","PO1","PO1",11,BigDecimal.TEN,"1"));
+        erp.execute("S1","SHIP1",30,"1");
+        erp.execute("S1","CANCEL1",0,"1");
+        assertEquals(70L,db.queryForObject("select qty from erp_stock where wh='PO1' and reserved=0",Long.class));
+        assertEquals(0,db.queryForObject("select count(*) from erp_orders where doc='S2'",Integer.class));
+    }
+
+    @Test
+    void raceToReceive() throws Exception {
+        setup("RACE");
+        erp.execute("RACE","FIRST",60,"1");
+        var gate = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            Callable<Integer> job = () -> {
+                int i = gate.await(5,TimeUnit.SECONDS);
+                try { erp.execute("RACE","R"+i,40,"1"); return 1; }
+                catch (ResponseStatusException ex) { return 0; }
+            };
+            var a = pool.submit(job);
+            var b = pool.submit(job);
+            assertEquals(1,a.get(10,TimeUnit.SECONDS)+b.get(10,TimeUnit.SECONDS));
+            assertEquals(100L,db.queryForObject("select qty from erp_stock where wh='RACE'",Long.class));
+        } finally { pool.shutdownNow(); }
+    }
+}

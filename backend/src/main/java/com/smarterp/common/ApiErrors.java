@@ -22,6 +22,8 @@ public class ApiErrors {
         if (e instanceof ResponseStatusException status)
             return error(status.getStatusCode().value(), status.getReason());
         if (e instanceof DuplicateKeyException) return error(409, "记录已存在");
+        if (e instanceof org.springframework.dao.DataIntegrityViolationException)
+            return error(409, "请检查数据范围或关联记录");
         if (e instanceof HttpMessageNotReadableException || e instanceof MethodArgumentTypeMismatchException)
             return error(400, "请求格式或参数类型错误");
         if (e instanceof ErrorResponse web && web.getStatusCode().is4xxClientError()) {

@@ -1,3 +1,4 @@
+# 编译产物和 IDE 工作区
 target/
 *.class
 .idea/
@@ -10,6 +11,7 @@ node_modules/
 dist/
 *.log
 logs/
+# 本机环境变量和密钥
 .env
 .env.*
 !.env.example
@@ -23,4 +25,5 @@ uploads/
 Thumbs.db
 .DS_Store
 
+# 开发工具、临时数据库和验收文件
 .local/

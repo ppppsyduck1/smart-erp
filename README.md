@@ -2,7 +2,18 @@
 
 个人 Java 实践项目。以电脑组装厂为例，从销售订单出发，计算缺料、采购入库、生产领料，最后完成交货与对账。
 
-**v0.2.0**　后端已支持 Spring Security 登录、JWT、角色权限、MyBatis-Plus 和统一 JSON 响应。下一步是仓库管理，见[迭代计划与验收用例](docs/roadmap.md)。
+**v0.5.0 · 本地演示版**　包含角色权限、基础资料、分批收货、销售预占、库存流水、物料需求、组装和发票核对。详见[验收用例与后续计划](docs/roadmap.md)。
+
+## 十分钟演示
+
+1. 使用 admin 登录[工作台](http://127.0.0.1:8082/)。新建仓库 WH01、物料 RAM16 和 PC、往来单位 VEN01。
+2. 在采购与销售中创建采购单 PO001，向 VEN01 采购 RAM16 共 100 件，单价 100。点击收货，输入 95，流水号 IN001。
+3. 在发票核对中登记发票 FP01，开票 100 件，单价 100。页面应显示金额差 500。回到采购单，以 IN002 收余下 5 件，差异变为 0。
+4. 在物料清单中维护 PC 每台用 RAM16 两件。计算 60 台 PC 的需求，应显示还需采购 20 件 RAM16。
+5. 在生产组装中以 WO01 完工 10 台 PC。此时剩余 RAM16 共 80 件，PC 共 10 台。
+6. 新建销售单 SO001，销售 8 台 PC。发货 3 台，再取消余量。检查 PC 实存和可用均为 7，预占为 0。
+
+本版约定每单一种物料、一张发票，按整数数量计量。采购订单创建即生效，未设置审批流。计划按单仓汇总全部在途量，未按交货日排程。组装按一层清单直接领料完工。发票差异用于核对，未实现收付款核销。演示会写入所在数据库，请使用独立练习库。
 
 ## 在 Windows 上运行
 
@@ -35,7 +46,7 @@ $env:ERP_ADMIN_PASSWORD = (Get-Credential -UserName admin -Message '设置初始
 .\mvnw.cmd spring-boot:run
 ```
 
-Flyway 在启动时创建仓库表及用户、角色、权限表。打开 [健康检查](http://127.0.0.1:8082/actuator/health)，应返回 `{"status":"UP"}`。当前仅提供本机后端服务，根路径没有页面。按 Ctrl+C 停止服务。
+Flyway 在启动时执行 V1 至 V4 迁移。打开 [健康检查](http://127.0.0.1:8082/actuator/health)，应返回 `{"status":"UP"}`。根路径提供登录页面。按 Ctrl+C 停止服务。
 
 ## 验证登录和权限
 
@@ -64,14 +75,13 @@ Invoke-RestMethod "$api/auth/me" -Headers $headers | ConvertTo-Json -Depth 5
 
 ## 开发约定
 
-计划使用 Java 17、Spring Boot 3、Maven、MySQL 8 和 Vue 3。采用模块化单体架构，前后端共用一个 Git 仓库。
+使用 Java 17、Spring Boot 3、Maven、MySQL 8。静态工作台与后端一起打包，无需 Node 服务。
 
 | 目录规划 | 用途 |
 | --- | --- |
 | backend/ | Java 服务、数据库迁移与测试 |
-| frontend/ | Vue 管理后台 |
+| backend/src/main/resources/static/ | 浏览器工作台 |
 | docs/ | 业务规则、设计记录和测试报告 |
-| deploy/ | Docker Compose 与示例配置 |
 
 随功能开发创建相应目录。仅提交脱敏样例，密码和令牌放在本地环境变量中。
 

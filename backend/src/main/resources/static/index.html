@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SmartERP · 智造管理</title>
+<link rel="stylesheet" href="/erp.css">
+<body>
+<section id="gate">
+  <form id="login">
+    <b class="mark">S</b><strong>SmartERP</strong>
+    <h1>登录智造工作台</h1>
+    <label>用户名<input name="username" autocomplete="username" value="admin" required></label>
+    <label>密码<input type="password" name="password" autocomplete="current-password" required></label>
+    <button>登录 →</button>
+    <output id="error"></output>
+  </form>
+</section>
+<div id="app" hidden>
+  <aside><div><b class="mark">S</b><strong>SmartERP</strong></div><nav></nav></aside>
+  <main><header><h1></h1><span id="user"></span><button id="logout">退出</button></header>
+    <div id="body"></div>
+  </main>
+</div>
+<div id="notice" role="status" hidden></div>
+<script src="/erp.js"></script>
+</body></html>

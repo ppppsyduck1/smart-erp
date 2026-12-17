@@ -53,7 +53,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(r -> r
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/hello", "/welcome",
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/erp.css", "/erp.js",
+                                "/actuator/health", "/hello", "/welcome",
                                 "/author", "/version", "/calculate", "/product/{id}", "/purchase/calculate").permitAll()
                         .requestMatchers("/api/users").hasAuthority("user:manage")
                         .anyRequest().authenticated())

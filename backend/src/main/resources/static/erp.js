@@ -1,0 +1,193 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const body = $('#body');
+let token, admin, page, timer, generation=0, lists={};
+const pages = {home:'业务概览', warehouses:'仓库',skus:'商品与物料',partners:'往来单位',
+  orders:'采购与销售', stock:'库存余额',history:'库存流水',bom:'物料清单',plan:'物料需求',build:'生产组装',finance:'发票核对',users:'人员权限'};
+const labels = {code:'编码',name:'名称',doc:'订单号',ref:'流水号',wh:'仓库',sku:'物料',partner:'往来单位',kind:'类型',
+  qty:'数量',price:'单价',done:'已收发',state:'状态',reserved:'预占',available:'可用',settled_value:'已收发金额',
+  action_type:'操作',amount:'数量',actor:'操作人 ID',created_at:'时间',delta:'库存变化',lock_delta:'预占变化',
+  parent_code:'父件',component:'子件',units:'单件用量',gross:'毛需求',incoming:'在途',net:'净需求',action:'建议',
+  invoice:'发票号',billed:'开票数量',invoice_price:'发票单价',actual:'实际金额',difference:'金额差',result:'核对结果',
+  username:'用户名',roleCode:'角色',password:'密码',child:'子件',parent:'父件'};
+const words = {SALE:'销售',BUY:'采购',OPEN:'待执行',PARTIAL:'部分完成',DONE:'已完成',CANCELLED:'已取消',
+  RECEIVE:'收货',CANCEL:'取消',SHIP:'发货',RESERVE:'预占',BUILD:'组装',MAKE:'生产',OK:'充足',PENDING:'未开票',
+  MATCH:'一致',MISMATCH:'有差异',ADMIN:'管理员',STAFF:'员工'};
+function el(tag,parent,text,cls){
+  const node=document.createElement(tag);
+  if(text!=null) node.textContent=text;
+  if(cls) node.className=cls;
+  parent.append(node);
+  return node;
+}
+function notify(text){
+  clearTimeout(timer);
+  $('#notice').textContent=text;
+  $('#notice').hidden=false;
+  timer=setTimeout(()=>$('#notice').hidden=true,3800);
+}
+function logout(){
+  token=null; generation++; lists={}; body.replaceChildren();
+  $('#app').hidden=true; $('#gate').hidden=false;
+}
+$('#logout').onclick=logout;
+async function api(path,method='GET',data){
+  const headers={'Content-Type':'application/json'};
+  if(token) headers.Authorization='Bearer '+token;
+  const res=await fetch('/api/'+path,{method,headers,body:JSON.stringify(data)});
+  if(res.status===401) logout();
+  const result=await res.json();
+  if(!res.ok) throw Error(result.message||'操作失败');
+  return result.data;
+}
+const read = path => api('erp/'+path);
+function button(parent,text,action){
+  const b=el('button',parent,text);
+  b.onclick=async()=>{
+    b.disabled=true;
+    try{await action()}catch(e){notify(e.message)}finally{b.disabled=false}
+  };
+  return b;
+}
+function card(title,note){
+  const c=el('article',body);
+  el('h2',c,title);
+  if(note) el('p',c,note);
+  return c;
+}
+function table(title,rows,actions){
+  const c=card(title+' · '+rows.length);
+  if(!rows.length) return el('p',c,'暂无记录');
+  const t=el('table',c), head=el('tr',t);
+  const keys=Object.keys(rows[0]);
+  keys.forEach(k=>el('th',head,labels[k]||k));
+  if(actions) el('th',head,'操作');
+  for(const row of rows){
+    const tr=el('tr',t);
+    for(const k of keys){
+      const v=row[k];
+      const value=['kind','state','action_type','action','result','roleCode'].includes(k)?words[v]||v:v;
+      el('td',tr,k==='created_at'?new Date(v).toLocaleString():value??'—');
+    }
+    if(actions) actions(row,el('td',tr));
+  }
+}
+function form(title,fields,action,note){
+  const f=el('form',card(title,note));
+  for(const [k,type] of Object.entries(fields)){
+    const label=el('label',f,labels[k]||k);
+    const input=el(Array.isArray(type)?'select':'input',label);
+    input.name=k; input.required=true;
+    if(Array.isArray(type)){
+      if(!type.length) el('option',input,'请先建档').value='';
+      type.forEach(x=>el('option',input,x.name?x.code+' · '+x.name:words[x]||x).value=x.code||x);
+    } else if(type==='money'||type==='qty'||type==='zero'){
+      input.type='number';input.step=type==='money'?'0.01':'1';input.min=type==='zero'?0:input.step;
+    } else if(type==='code'){
+      input.pattern='[A-Z0-9_\\-]{1,32}';input.placeholder='大写字母或数字';
+    } else input.type=type;
+  }
+  const submit=el('button',f,title);
+  f.onsubmit=async e=>{
+    e.preventDefault();submit.disabled=true;
+    try{ await action(Object.fromEntries(new FormData(f))) }
+    catch(e){notify(e.message)}
+    finally{submit.disabled=false}
+  };
+  return f;
+}
+async function save(path,data,method='POST'){
+  await api(path,method,data);
+  notify('操作成功');await show(page);
+}
+const report=k=>read('reports/'+k);
+async function show(key){
+  const id=++generation;
+  page=key;
+  $('header h1').textContent=pages[key];
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===pages[key]));
+  body.replaceChildren();
+  try{
+    const [warehouses,skus,partners]=await Promise.all(['warehouses','skus','partners'].map(t=>read('catalog/'+t)));
+    if(id!==generation)return;
+    lists={warehouses,skus,partners};
+    if(Object.hasOwn(lists,key)){
+      const path='erp/catalog/'+key;
+      if(admin) form('新增'+pages[key],{code:'code',name:'text'},d=>save(path,d));
+      table(pages[key],lists[key],admin?(r,td)=>{
+        button(td,'改名',()=>{const name=prompt('新名称',r.name);if(name)return save(path,{code:r.code,name},'PUT')});
+        button(td,'删除',()=>confirm('确认删除 '+r.code+'？')&&save(path+'/'+r.code,undefined,'DELETE'));
+      }:null);
+      return;
+    }
+    const rows=await ({home:()=>report('orders'),orders:()=>report('orders'),stock:()=>report('stock'),
+      history:()=>report('history'),bom:()=>read('bom'),finance:()=>read('reconciliation'),
+      build:()=>report('stock'),users:()=>api('users'),plan:()=>[]})[key]();
+    if(id!==generation)return;
+    if(key==='home'){
+      const stats=el('div',body,null,'stats');
+      for(const [title,n] of [['仓库',warehouses.length],['物料',skus.length],['往来单位',partners.length],['待执行订单',rows.filter(r=>['OPEN','PARTIAL'].includes(r.state)).length]]){
+        el('b',el('article',stats,title),n);
+      }
+      if(!rows.length) card('从第一笔采购开始','先建仓库、物料和往来单位，再创建采购单。收货后即可查看库存和流水。');
+      table('待执行订单',rows.filter(r=>['OPEN','PARTIAL'].includes(r.state)));
+    } else if(key==='orders'){
+      if(admin) form('新建订单',{doc:'code',kind:['BUY','SALE'],wh:warehouses,sku:skus,partner:partners,qty:'qty',price:'money'},d=>save('erp/orders',d),'每张订单对应一种物料。采购收货增加库存，销售下单立即预占。');
+      table('订单',rows,admin?(r,td)=>{
+        if(!['OPEN','PARTIAL'].includes(r.state))return;
+        const path='erp/orders/'+r.doc;
+        button(td,r.kind==='BUY'?'收货':'发货',()=>{
+          const qty=prompt('本次数量',r.qty-r.done); if(!qty)return;
+          const ref=prompt('唯一流水号，重试请使用原编号'); if(ref)return save(path+'/post',{ref,qty});
+        });
+        button(td,'取消余量',()=>{
+          const ref=prompt('取消剩余数量？输入新的流水号确认');
+          if(ref&&/^[A-Z0-9_-]{1,32}$/.test(ref))return save(path+'/cancel/'+ref);
+          if(ref)notify('流水号格式错误');
+        });
+      }:null);
+    } else if(key==='bom'){
+      if(admin)form('保存用量',{parent:skus,child:skus,units:'zero'},d=>save('erp/bom',d,'PUT'),'用量设为 0 会移除该子件。');
+      table('物料结构',rows);
+    } else if(key==='plan'){
+      form('计算需求',{wh:warehouses,sku:skus,qty:'qty'},async d=>{
+        const needs=await read('plan?'+new URLSearchParams(d));
+        if(id!==generation)return;
+        while(body.children.length>1)body.lastChild.remove();
+        table('需求明细',needs);
+      },'按仓库抵扣可用库存与全部未到货采购量。仅作计划，不会下单。');
+    } else if(key==='build'){
+      form('领料并完工',{ref:'code',wh:warehouses,sku:skus,qty:'qty'},d=>save('erp/build',d),'按一层物料清单领料。多层产品请先完成半成品组装。');
+      table('现有库存',rows);
+    } else if(key==='finance'){
+      form('登记发票',{invoice:'code',doc:rows.filter(r=>!r.invoice).map(r=>({code:r.doc,name:r.partner})),billed:'qty',price:'money'},d=>save('erp/invoices',d),'一单一票，金额差为开票金额减实际收发金额。');
+      table('对账结果',rows);
+    } else if(key==='users'){
+      form('新建员工',{username:'text',password:'password'},d=>save('users',d),'用户名为 3–40 位字母、数字或下划线，密码至少 12 个字符。');
+      table('账号',rows,(r,td)=>{
+        if(r.username==='admin')return;
+        button(td,'切换角色',()=>confirm('确认切换 '+r.username+' 的权限？')&&save('users/'+r.id+'/role',{role:r.roleCode==='ADMIN'?'STAFF':'ADMIN'},'PUT'));
+      });
+    } else table(pages[key],rows);
+  } catch(e){notify(e.message)}
+}
+$('#login').onsubmit=async e=>{
+  e.preventDefault();$('#error').textContent='';
+  const data=Object.fromEntries(new FormData(e.target));
+  e.target.elements.password.value='';
+  try{
+    token=(await api('auth/login','POST',data)).token;
+    const me=await api('auth/me');
+    admin=me.permissions.includes('warehouse:write');
+    $('#user').textContent=me.user.username+' · '+words[me.user.roleCode];
+    $('#gate').hidden=true;$('#app').hidden=false;
+    const nav=$('nav');nav.replaceChildren();
+    for(const [k,v] of Object.entries(pages)){
+      if(!admin&&['finance','build','users'].includes(k))continue;
+      const section={warehouses:'基础资料',orders:'进销存',bom:'生产计划',finance:'管理'}[k];
+      if(section)el('small',nav,section);
+      button(nav,v,()=>show(k));
+    }
+    await show('home');
+  }catch(err){logout();$('#error').textContent=err.message}
+};

@@ -1,6 +1,6 @@
 <div align="center">
   <h1>SmartERP</h1>
-  <p>面向制造业的 Java ERP 工作台，管理采购、库存、生产与收付款。</p>
+  <p>用 Java 构建的制造业 ERP，串联采购、库存、生产与收付款。</p>
 
 [![Java](https://img.shields.io/badge/Java-17-24506b?style=flat-square)](backend/pom.xml)
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3-087e72?style=flat-square)](backend/src/main/java/com/smarterp/SmartErpApplication.java)

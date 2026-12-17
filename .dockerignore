@@ -1,3 +1,4 @@
+# 仅将 Maven 构建所需的项目描述和源码传入镜像构建环境。
 **
 !backend/
 !backend/pom.xml

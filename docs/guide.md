@@ -94,11 +94,13 @@ $env:SPRING_PROFILES_ACTIVE = 'messaging'
 
 使用 Java 17、Spring Boot 3、Maven、MySQL 8。静态工作台与后端一起打包，无需 Node 服务。
 
-| 目录规划 | 用途 |
+| 项目目录 | 用途 |
 | --- | --- |
 | backend/ | Java 服务、数据库迁移与测试 |
 | backend/src/main/resources/static/ | 浏览器工作台 |
 | docs/ | 业务规则、设计记录和测试报告 |
+| deploy/ | 应用、数据库和可选中间件的容器配置 |
+| tests/ | MySQL 业务验收和 Edge 浏览器测试 |
 
 仅提交脱敏样例，密码和令牌放在本地环境变量中。
 

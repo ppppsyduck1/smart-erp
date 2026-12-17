@@ -55,6 +55,32 @@ class AccessTests {
     }
 
     @Test
+    @Transactional
+    void credentialsAreRevoked() throws Exception {
+        String admin = login("admin");
+        var created = mvc.perform(post("/api/users").header("Authorization", admin)
+                .contentType("application/json").content(body("staff02"))).andReturn().getResponse();
+        long id = json.readTree(created.getContentAsByteArray()).at("/data/id").asLong();
+        String staff = login("staff02");
+        String replacement = "{\"next\":\"changed-test-002\"}";
+        mvc.perform(put("/api/users/{id}/password",id).header("Authorization",staff)
+                .contentType("application/json").content(replacement)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/users/{id}/password",id).header("Authorization",admin)
+                .contentType("application/json").content(replacement)).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").header("Authorization",staff)).andExpect(status().isUnauthorized());
+        String change = "{\"current\":\"local-test-only-001\",\"next\":\"changed-test-003\"}";
+        mvc.perform(put("/api/auth/password").header("Authorization",admin)
+                .contentType("application/json").content(change.replace("001","000"))).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/auth/password").header("Authorization",admin)
+                .contentType("application/json").content(change)).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").header("Authorization",admin)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType("application/json").content(body("admin")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType("application/json")
+                .content(body("admin").replace("local-test-only-001","changed-test-003"))).andExpect(status().isOk());
+    }
+
+    @Test
     void rejectsInvalidRequests() throws Exception {
         mvc.perform(get("/api/users")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value(401));
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer invalid")).andExpect(status().isUnauthorized());

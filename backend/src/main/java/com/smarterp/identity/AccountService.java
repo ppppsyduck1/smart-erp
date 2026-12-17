@@ -1,6 +1,7 @@
 package com.smarterp.identity;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -56,9 +57,33 @@ public class AccountService implements ApplicationRunner {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户名或密码错误");
         Instant now = Instant.now();
         var claims = JwtClaimsSet.builder().issuer("smart-erp").subject(user.id.toString())
+                .claim("pv",user.passwordVersion)
                 .issuedAt(now).expiresAt(now.plusSeconds(3600)).build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue();
+    }
+
+    public void change(long id, String current, String next) {
+        Account user = get(id);
+        if (!valid(current) || !passwords.matches(current,user.passwordHash))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "当前密码错误");
+        replace(user,next);
+    }
+
+    public void resetEmployee(long id, String next) {
+        Account user = get(id);
+        if (!"STAFF".equals(user.roleCode))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅可重置普通员工密码");
+        replace(user,next);
+    }
+
+    private void replace(Account user, String next) {
+        if (!valid(next) || passwords.matches(next,user.passwordHash))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "新密码须与原密码不同，至少 12 个字符且不超过 72 字节");
+        int updated = accounts.update(null, new UpdateWrapper<Account>()
+                .eq("id",user.id).eq("password_version",user.passwordVersion).eq("role_code",user.roleCode)
+                .set("password_hash",passwords.encode(next)).setSql("password_version=password_version+1"));
+        if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT,"账号已变更，请刷新");
     }
 
     public Account create(String username, String password, String role) {

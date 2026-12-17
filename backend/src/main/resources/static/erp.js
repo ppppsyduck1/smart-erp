@@ -4,7 +4,8 @@ const body = $('#body');
 let token, admin, page, timer, generation=0, lists={};
 const pages = {home:'业务概览', warehouses:'仓库',skus:'商品与物料',partners:'往来单位',
   orders:'采购与销售', stock:'库存余额',history:'库存流水',bom:'物料清单',plan:'物料需求',build:'生产组装',finance:'发票核对',users:'人员权限'};
-const labels = {code:'编码',name:'名称',doc:'订单号',ref:'流水号',wh:'仓库',sku:'物料',partner:'往来单位',kind:'类型',
+pages.password='修改密码';
+const labels = {current:'当前密码',next:'新密码',repeat:'确认新密码',code:'编码',name:'名称',doc:'订单号',ref:'流水号',wh:'仓库',sku:'物料',partner:'往来单位',kind:'类型',
   qty:'数量',price:'单价',done:'已收发',state:'状态',reserved:'预占',available:'可用',settled_value:'已收发金额',
   action_type:'操作',amount:'数量',actor:'操作人 ID',created_at:'时间',delta:'库存变化',lock_delta:'预占变化',
   parent_code:'父件',component:'子件',units:'单件用量',gross:'毛需求',incoming:'在途',net:'净需求',action:'建议',
@@ -86,6 +87,7 @@ function form(title,fields,action,note){
     } else if(type==='code'){
       input.pattern='[A-Z0-9_\\-]{1,32}';input.placeholder='大写字母或数字';
     } else input.type=type;
+    if(type==='password')input.autocomplete=k==='current'?'current-password':'new-password';
   }
   const submit=el('button',f,title);
   f.onsubmit=async e=>{
@@ -108,6 +110,14 @@ async function show(key){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===pages[key]));
   body.replaceChildren();
   try{
+    if(key==='password'){
+      form('更新密码',{current:'password',next:'password',repeat:'password'},async d=>{
+        if(d.next!==d.repeat)return notify('两次输入的密码不一致');
+        await api('auth/password','PUT',{current:d.current,next:d.next});
+        logout();notify('修改成功，请使用新密码登录');
+      },'至少 12 个字符，最多 72 个 UTF-8 字节。修改后所有旧登录失效，本机初始密码也将失效。');
+      return;
+    }
     const [warehouses,skus,partners]=await Promise.all(['warehouses','skus','partners'].map(t=>read('catalog/'+t)));
     if(id!==generation)return;
     lists={warehouses,skus,partners};
@@ -166,6 +176,14 @@ async function show(key){
       form('新建员工',{username:'text',password:'password'},d=>save('users',d),'用户名为 3–40 位字母、数字或下划线，密码至少 12 个字符。');
       table('账号',rows,(r,td)=>{
         if(r.username==='admin')return;
+        if(r.roleCode==='STAFF') button(td,'重置密码',()=>{
+          body.replaceChildren();
+          form('重置密码',{next:'password',repeat:'password'},d=>{
+            if(d.next!==d.repeat)return notify('两次输入的密码不一致');
+            return save('users/'+r.id+'/password',{next:d.next},'PUT');
+          },'目标员工：'+r.username+'。至少 12 个字符，提交后该员工需要重新登录。');
+          button(body,'返回',()=>show('users'));
+        });
         button(td,'切换角色',()=>confirm('确认切换 '+r.username+' 的权限？')&&save('users/'+r.id+'/role',{role:r.roleCode==='ADMIN'?'STAFF':'ADMIN'},'PUT'));
       });
     } else table(pages[key],rows);

@@ -66,7 +66,8 @@ public class SecurityConfig {
                         .accessDeniedHandler((req, res, ex) -> reject(json, res, 403))
                         .jwt(j -> j.jwtAuthenticationConverter(jwt -> {
                             Account account = accounts.selectById(Long.valueOf(jwt.getSubject()));
-                            if (account == null) throw new org.springframework.security.oauth2.server.resource.InvalidBearerTokenException("Unknown user");
+                            if (account == null || !account.passwordVersion.toString().equals(jwt.getClaimAsString("pv")))
+                                throw new org.springframework.security.oauth2.server.resource.InvalidBearerTokenException("Invalid session");
                             var permissions = accounts.permissions(account.roleCode).stream()
                                     .map(SimpleGrantedAuthority::new).toList();
                             return new JwtAuthenticationToken(jwt, permissions);

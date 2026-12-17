@@ -24,6 +24,21 @@ public class AccountController {
     record Credentials(@NotBlank @Pattern(regexp = "[a-zA-Z0-9_]{3,40}") String username,
                        @NotBlank @Size(max = 72) String password) {}
     record Role(@NotBlank @Pattern(regexp = "ADMIN|STAFF") String role) {}
+    record Change(@NotBlank String current, @NotBlank String next) {}
+    record Reset(@NotBlank String next) {}
+
+    @PutMapping("/auth/password")
+    public Result<Void> change(Authentication auth, @Valid @RequestBody Change request) {
+        service.change(Long.parseLong(auth.getName()),request.current(),request.next());
+        return Result.ok(null);
+    }
+
+    @PutMapping("/users/{id}/password")
+    @PreAuthorize("hasAuthority('user:manage')")
+    public Result<Void> reset(@PathVariable long id, @Valid @RequestBody Reset request) {
+        service.resetEmployee(id,request.next());
+        return Result.ok(null);
+    }
 
     @PostMapping("/auth/login")
     public Result<Map<String, Object>> login(@Valid @RequestBody Credentials request) {

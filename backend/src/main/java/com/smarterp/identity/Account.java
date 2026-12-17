@@ -12,5 +12,7 @@ public class Account {
     public String username;
     @JsonIgnore
     public String passwordHash;
+    @JsonIgnore
+    public Long passwordVersion;
     public String roleCode;
 }

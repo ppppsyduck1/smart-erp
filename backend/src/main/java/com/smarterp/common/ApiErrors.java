@@ -19,6 +19,7 @@ public class ApiErrors {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handle(Exception e) {
         if (e instanceof AccessDeniedException) return error(403, "权限不足");
+        if (e instanceof ArithmeticException) return error(400, "计算结果超出数量范围");
         if (e instanceof ResponseStatusException status)
             return error(status.getStatusCode().value(), status.getReason());
         if (e instanceof DuplicateKeyException) return error(409, "记录已存在");

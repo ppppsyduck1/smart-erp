@@ -18,6 +18,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class InventoryTests {
     @Autowired Inventory erp;
     @Autowired JdbcTemplate db;
+    @Autowired com.smarterp.erp.Planning planning;
+
+    @Test
+    void planAndBuild() {
+        setup("RAM");
+        erp.execute("RAM","DELIVERY",80,"1");
+        erp.execute("RAM","CLOSE",0,"1");
+        for (String code : new String[]{"PC","BOX","WIRE"}) erp.save("skus",code,code,false);
+        erp.order("PBOX","BUY","RAM","BOX","RAM",10,BigDecimal.ONE,"1");
+        erp.execute("PBOX","DELBOX",10,"1");
+        planning.edit("PC","BOX",1);
+        planning.edit("BOX","RAM",2);
+        assertThrows(ResponseStatusException.class,()->planning.edit("RAM","PC",1));
+        assertEquals(100,planning.plan("RAM","PC",100).get(2).net());
+        erp.order("EXTRA","BUY","RAM","RAM","RAM",20,BigDecimal.ONE,"1");
+        assertEquals(80,planning.plan("RAM","PC",100).get(2).net());
+        planning.edit("BOX","WIRE",1);
+        assertThrows(ResponseStatusException.class,()->planning.build("WO1","RAM","BOX",5,"1"));
+        assertEquals(80L,db.queryForObject("SELECT qty FROM erp_stock WHERE wh='RAM' AND sku='RAM'",Long.class));
+        planning.edit("BOX","WIRE",0);
+        planning.build("WO1","RAM","BOX",5,"1");
+        planning.build("WO1","RAM","BOX",5,"1");
+        assertEquals(70L,db.queryForObject("SELECT qty FROM erp_stock WHERE wh='RAM' AND sku='RAM'",Long.class));
+    }
 
     void setup(String key) {
         erp.save("warehouses",key,key,false);

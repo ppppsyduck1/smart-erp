@@ -5,6 +5,8 @@ let token, admin, page, timer, generation=0, lists={};
 const pages = {home:'业务概览', warehouses:'仓库',skus:'商品与物料',partners:'往来单位',
   orders:'采购与销售', stock:'库存余额',history:'库存流水',bom:'物料清单',plan:'物料需求',build:'生产组装',finance:'发票核对',users:'人员权限'};
 pages.jobs='生产工单';
+pages.cash='收付款核销';
+pages.summary='经营报表';
 pages.password='修改密码';
 const labels = {current:'当前密码',next:'新密码',repeat:'确认新密码',code:'编码',name:'名称',doc:'订单号',ref:'流水号',wh:'仓库',sku:'物料',partner:'往来单位',kind:'类型',
   qty:'数量',price:'单价',done:'已收发',state:'状态',reserved:'预占',available:'可用',settled_value:'已收发金额',
@@ -19,6 +21,7 @@ Object.assign(labels,{batch:'主单号',contact:'联系人',lead_days:'采购周
 Object.assign(words,{REJECTED:'已驳回',PENDING:'待审核'});
 Object.assign(labels,{job:'工单号',remaining_need:'剩余用量',shortage:'缺料',safety:'安全库存',lot:'批量倍数',safety_qty:'安全库存',lot_size:'批量倍数',suggested:'建议数量',incoming:'在途及在制'});
 Object.assign(words,{PLANNED:'待开工',RUNNING:'生产中',WO_start:'开工预占',WO_finish:'完工',WO_cancel:'取消工单'});
+Object.assign(labels,{paid:'已核销',outstanding:'待核销',amount:'金额',actual:'收发金额'});
 function el(tag,parent,text,cls){
   const node=document.createElement(tag);
   if(text!=null) node.textContent=text;
@@ -66,7 +69,7 @@ function table(title,rows,actions){
   if(!rows.length) return el('p',c,'暂无记录');
   const t=el('table',c), head=el('tr',t);
   const keys=Object.keys(rows[0]);
-  keys.forEach(k=>el('th',head,labels[k]||k));
+  keys.forEach(k=>el('th',head,k==='amount'&&page==='history'?'数量':labels[k]||k));
   if(actions) el('th',head,'操作');
   for(const row of rows){
     const tr=el('tr',t);
@@ -152,7 +155,7 @@ async function show(key){
       }:null);
       return;
     }
-    const rows=await ({home:()=>report('orders'),orders:()=>report('orders'),stock:()=>report('stock'),
+    const rows=await ({cash:()=>read('balances'),summary:()=>read('summary'),home:()=>report('orders'),orders:()=>report('orders'),stock:()=>report('stock'),
       history:()=>report('history'),bom:()=>read('bom'),finance:()=>read('reconciliation'),
       build:()=>report('stock'),users:()=>api('users'),plan:()=>[],jobs:()=>read('jobs')})[key]();
     if(id!==generation)return;
@@ -236,6 +239,20 @@ async function show(key){
     } else if(key==='finance'){
       form('登记发票',{invoice:'code',doc:rows.filter(r=>!r.invoice).map(r=>({code:r.doc,name:r.partner})),billed:'qty',price:'money'},d=>save('erp/invoices',d),'一单一票，金额差为开票金额减实际收发金额。');
       table('对账结果',rows);
+    } else if(key==='cash'){
+      const open=rows.filter(r=>Number(r.outstanding)>0);
+      if(open.length)form('确认核销',{ref:'code',doc:open.map(r=>({code:r.doc,name:(r.kind==='BUY'?'付款':'收款')+' · '+r.partner+' · '+r.outstanding})),amount:'money'},
+        d=>confirm('确认登记 '+d.doc+' 的 '+d.amount+' 元流水？')&&save('erp/payments',d),'只登记已发生的收付款，不会发起银行转账。');
+      table('逐行应收应付',rows);
+      const history=await read('payments');
+      if(id===generation)table('收付款流水',history);
+    } else if(key==='summary'){
+      const stats=el('div',body,null,'stats');
+      for(const [kind,k,title] of [['BUY','outstanding','待付'],['SALE','outstanding','待收'],['BUY','paid','已付'],['SALE','paid','已收']]){
+        const amount=rows.filter(r=>r.kind===kind).reduce((n,r)=>n+Number(r[k]),0);
+        el('b',el('article',stats,title),'¥'+amount.toFixed(2));
+      }
+      table('往来单位汇总',rows);
     } else if(key==='users'){
       form('新建员工',{username:'text',password:'password'},d=>save('users',d),'用户名为 3–40 位字母、数字或下划线，密码至少 12 个字符。');
       table('账号',rows,(r,td)=>{
@@ -265,7 +282,7 @@ $('#login').onsubmit=async e=>{
     $('#gate').hidden=true;$('#app').hidden=false;
     const nav=$('nav');nav.replaceChildren();
     for(const [k,v] of Object.entries(pages)){
-      if(!admin&&['finance','build','users','jobs'].includes(k))continue;
+      if(!admin&&['finance','build','users','jobs','cash','summary'].includes(k))continue;
       const section={warehouses:'基础资料',orders:'进销存',bom:'生产计划',finance:'管理'}[k];
       if(section)el('small',nav,section);
       button(nav,v,()=>show(k));

@@ -55,6 +55,13 @@ class AccessTests {
         mvc.perform(get("/api/erp/reconciliation").header("Authorization",auth))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("MISMATCH")))
                 .andExpect(content().string(containsString("500.00")));
+        String payment="{\"doc\":\"D01\",\"ref\":\"PAY1\",\"amount\":9400.50}";
+        postData(auth,"payments",payment);
+        postData(auth,"payments",payment);
+        mvc.perform(get("/api/erp/summary").header("Authorization",auth))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("99.50")));
+        mvc.perform(post("/api/erp/payments").header("Authorization",auth).contentType("application/json")
+                .content(payment.replace("PAY1","PAY2"))).andExpect(status().isConflict());
     }
 
     @Test

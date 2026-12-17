@@ -54,8 +54,11 @@ public class PlanningApi {
 
     @PostMapping("/invoices")
     public Result<Void> invoice(@RequestBody @Valid Invoice bill) {
-        db.update("INSERT INTO erp_invoice(invoice,doc,billed,price) VALUES (?,?,?,?)",
-                Inventory.code(bill.invoice),Inventory.code(bill.doc),bill.billed,bill.price);
+        Inventory.require(db.update("""
+                INSERT INTO erp_invoice(invoice,doc,billed,price)
+                SELECT ?,doc,?,? FROM erp_orders WHERE doc=? AND done>0
+                """, Inventory.code(bill.invoice),bill.billed,bill.price,Inventory.code(bill.doc))==1,
+                "请先收货或发货");
         return Result.ok(null);
     }
 
@@ -67,7 +70,7 @@ public class PlanningApi {
                    CASE WHEN i.invoice IS NULL THEN 'PENDING'
                         WHEN i.billed<>o.done OR i.price<>o.price THEN 'MISMATCH'
                         WHEN o.qty<>o.done THEN 'PARTIAL' ELSE 'MATCH' END AS result
-            FROM erp_orders o LEFT JOIN erp_invoice i ON o.doc=i.doc ORDER BY o.doc
+            FROM erp_orders o LEFT JOIN erp_invoice i ON o.doc=i.doc WHERE o.done>0 ORDER BY o.doc
             """));
     }
 }
